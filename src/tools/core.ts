@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { LLMToolSpec } from "./llm/types.js";
+import type { LLMToolSpec } from "../llm/types.js";
 
 export interface Tool<TInput = unknown> {
   name: string;

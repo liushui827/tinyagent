@@ -3,7 +3,7 @@ import type {
   LLMClient,
   ToolCall,
 } from "./llm/types.js";
-import { toToolSpec, type Tool } from "./tools.js";
+import { toToolSpec, type Tool } from "./tools/index.js";
 
 export type AgentEvent =
   | { type: "assistant"; content: string; toolCalls: ToolCall[] }

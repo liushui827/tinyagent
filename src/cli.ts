@@ -1,6 +1,6 @@
 import process from "node:process";
-import { z } from "zod";
-import { Agent, defineTool, OpenAIClient } from "./index.js";
+import { Agent, OpenAIClient } from "./index.js";
+import { getWeather } from "./tools/index.js";
 
 // 可选加载 .env 文件
 try {
@@ -14,17 +14,6 @@ if (!question) {
   console.error('Usage: pnpm start "你的问题"');
   process.exit(1);
 }
-
-const getWeather = defineTool({
-  name: "get_weather",
-  description: "获取指定城市的当前天气（示例工具，返回模拟数据）",
-  schema: z.object({
-    city: z.string().describe("城市名称，例如：杭州"),
-  }),
-  execute({ city }) {
-    return JSON.stringify({ city, condition: "晴", temperature_c: 22, mock: true });
-  },
-});
 
 try {
   const client = new OpenAIClient({});

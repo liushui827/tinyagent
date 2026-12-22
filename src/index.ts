@@ -1,5 +1,5 @@
 export { Agent, type AgentEvent, type AgentOptions } from "./agent.js";
-export { defineTool, toToolSpec, type Tool } from "./tools.js";
+export { defineTool, getWeather, toToolSpec, type Tool } from "./tools/index.js";
 export {
   DEFAULT_DEEPSEEK_MODEL,
   DEEPSEEK_BASE_URL,

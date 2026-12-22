@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { Agent } from "../src/agent.js";
 import type { LLMClient, LLMRequest, LLMResponse } from "../src/llm/types.js";
-import { defineTool } from "../src/tools.js";
+import { defineTool } from "../src/tools/index.js";
 
 class FakeClient implements LLMClient {
   readonly requests: LLMRequest[] = [];

@@ -54,7 +54,10 @@ src/
   index.ts          # public exports
   cli.ts            # example CLI entry
   agent.ts          # Agent loop
-  tools.ts          # defineTool / toToolSpec
+  tools/
+    index.ts        # re-exports helpers and all tools
+    core.ts         # defineTool / toToolSpec
+    weather.ts      # example weather tool
   llm/
     types.ts        # LLMClient, messages, tool specs
     openai.ts       # OpenAIClient (OpenAI SDK)
