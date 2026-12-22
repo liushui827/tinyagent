@@ -1,7 +1,20 @@
-export function greet(name: string): string {
-  return `Hello, ${name}!`;
-}
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  console.log(greet("tinyAgent"));
-}
+export { Agent, type AgentEvent, type AgentOptions } from "./agent.js";
+export { defineTool, toToolSpec, type Tool } from "./tools.js";
+export {
+  DEFAULT_DEEPSEEK_MODEL,
+  DEEPSEEK_BASE_URL,
+  OpenAIClient,
+  type AssistantMessage,
+  type ChatMessage,
+  type LLMClient,
+  type LLMRequest,
+  type LLMResponse,
+  type LLMToolSpec,
+  type LLMUsage,
+  type OpenAIClientOptions,
+  type StopReason,
+  type SystemMessage,
+  type ToolCall,
+  type ToolResultMessage,
+  type UserMessage,
+} from "./llm/index.js";
