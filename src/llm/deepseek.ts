@@ -15,7 +15,7 @@ import type {
 export const DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 export const DEFAULT_DEEPSEEK_MODEL = "deepseek-flash";
 
-export interface OpenAIClientOptions {
+export interface DeepSeekClientOptions {
   /** 不传时读取 DEEPSEEK_API_KEY 环境变量 */
   apiKey?: string;
   /** 默认 https://api.deepseek.com，可用 DEEPSEEK_BASE_URL 覆盖 */
@@ -75,11 +75,11 @@ function mapStopReason(response: OpenAI.Responses.Response): StopReason {
  * 基于 OpenAI SDK 的 LLMClient 实现，使用 Responses API（/responses）。
  * 默认指向 DeepSeek，也可通过 baseURL / model 换成任意兼容 Responses API 的服务。
  */
-export class OpenAIClient implements LLMClient {
+export class DeepSeekClient implements LLMClient {
   readonly model: string;
   private readonly client: OpenAI;
 
-  constructor(options: OpenAIClientOptions = {}) {
+  constructor(options: DeepSeekClientOptions = {}) {
     this.model = options.model ?? process.env.DEEPSEEK_MODEL ?? DEFAULT_DEEPSEEK_MODEL;
 
     if (options.client) {
@@ -90,7 +90,7 @@ export class OpenAIClient implements LLMClient {
     const apiKey = options.apiKey ?? process.env.DEEPSEEK_API_KEY;
     if (!apiKey) {
       throw new Error(
-        "Missing DeepSeek API key: set DEEPSEEK_API_KEY or pass apiKey to OpenAIClient.",
+        "Missing DeepSeek API key: set DEEPSEEK_API_KEY or pass apiKey to DeepSeekClient.",
       );
     }
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type OpenAI from "openai";
-import { OpenAIClient } from "../src/llm/openai.js";
+import { DeepSeekClient } from "../src/llm/deepseek.js";
 import type { LLMRequest } from "../src/llm/types.js";
 
-describe("OpenAIClient", () => {
+describe("DeepSeekClient", () => {
   it("maps neutral requests and responses to/from the Responses API", async () => {
     const captured: Record<string, unknown>[] = [];
     const fakeClient = {
@@ -29,7 +29,7 @@ describe("OpenAIClient", () => {
       },
     };
 
-    const client = new OpenAIClient({
+    const client = new DeepSeekClient({
       client: fakeClient as unknown as OpenAI,
       model: "deepseek-flash",
     });
@@ -84,7 +84,7 @@ describe("OpenAIClient", () => {
     const previous = process.env.DEEPSEEK_API_KEY;
     delete process.env.DEEPSEEK_API_KEY;
     try {
-      expect(() => new OpenAIClient({})).toThrow("DEEPSEEK_API_KEY");
+      expect(() => new DeepSeekClient({})).toThrow("DEEPSEEK_API_KEY");
     } finally {
       if (previous !== undefined) process.env.DEEPSEEK_API_KEY = previous;
     }

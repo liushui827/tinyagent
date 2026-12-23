@@ -3,7 +3,7 @@ export { defineTool, getWeather, toToolSpec, type Tool } from "./tools/index.js"
 export {
   DEFAULT_DEEPSEEK_MODEL,
   DEEPSEEK_BASE_URL,
-  OpenAIClient,
+  DeepSeekClient,
   type AssistantMessage,
   type ChatMessage,
   type LLMClient,
@@ -11,7 +11,7 @@ export {
   type LLMResponse,
   type LLMToolSpec,
   type LLMUsage,
-  type OpenAIClientOptions,
+  type DeepSeekClientOptions,
   type StopReason,
   type SystemMessage,
   type ToolCall,

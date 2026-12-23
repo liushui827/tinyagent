@@ -15,6 +15,6 @@ export type {
 export {
   DEFAULT_DEEPSEEK_MODEL,
   DEEPSEEK_BASE_URL,
-  OpenAIClient,
-  type OpenAIClientOptions,
-} from "./openai.js";
+  DeepSeekClient,
+  type DeepSeekClientOptions,
+} from "./deepseek.js";

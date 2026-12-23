@@ -1,5 +1,5 @@
 import process from "node:process";
-import { Agent, OpenAIClient } from "./index.js";
+import { Agent, DeepSeekClient } from "./index.js";
 import { getWeather } from "./tools/index.js";
 
 // 可选加载 .env 文件
@@ -16,7 +16,7 @@ if (!question) {
 }
 
 try {
-  const client = new OpenAIClient({});
+  const client = new DeepSeekClient({});
 
   const agent = new Agent({
     client,
