@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { Agent } from "../src/agent.js";
 import {
+  type AgentEvent,
   PlanAndSolveAgent,
+  ReflectionAgent,
   ReactAgent,
   createAgent,
 } from "../src/agents/index.js";
@@ -46,13 +48,13 @@ describe("Agent", () => {
       },
       { content: "杭州今天是晴天。", toolCalls: [], stopReason: "end_turn" },
     );
-    const events: string[] = [];
+    const events: AgentEvent[] = [];
     const agent = new Agent({
       client,
       system: "You are helpful",
       tools: [weatherTool],
       onEvent: (event) => {
-        events.push(event.type === "assistant" ? "assistant" : "tool_result");
+        events.push(event);
       },
     });
 
@@ -81,7 +83,39 @@ describe("Agent", () => {
       name: "get_weather",
       content: '{"city":"杭州","condition":"sunny"}',
     });
-    expect(events).toEqual(["assistant", "tool_result", "assistant"]);
+    expect(events.map((event) => event.type)).toEqual([
+      "llm_request",
+      "llm_response",
+      "assistant",
+      "tool_call",
+      "tool_result",
+      "llm_request",
+      "llm_response",
+      "assistant",
+    ]);
+    expect(events[0]).toMatchObject({
+      type: "llm_request",
+      requestId: 1,
+      request: { system: "You are helpful" },
+    });
+    expect(events[1]).toMatchObject({
+      type: "llm_response",
+      requestId: 1,
+      response: { stopReason: "tool_use" },
+    });
+    expect(events[3]).toMatchObject({
+      type: "tool_call",
+      requestId: 1,
+      toolCallId: "call_1",
+      name: "get_weather",
+      arguments: '{"city":"杭州"}',
+    });
+    expect(events[4]).toMatchObject({
+      type: "tool_result",
+      requestId: 1,
+      durationMs: expect.any(Number),
+      content: '{"city":"杭州","condition":"sunny"}',
+    });
   });
 
   it("returns errors to the model for unknown tools and invalid arguments", async () => {
@@ -177,6 +211,56 @@ describe("Agent", () => {
     });
   });
 
+  it("reviews and revises its answer while incorporating tool observations", async () => {
+    const client = new FakeClient(
+      {
+        content: "",
+        toolCalls: [
+          { id: "call_1", name: "get_weather", arguments: '{"city":"杭州"}' },
+        ],
+        stopReason: "tool_use",
+      },
+      { content: "杭州今天晴朗。", toolCalls: [], stopReason: "end_turn" },
+      { content: "天气表述准确，简洁且直接回应了问题。", toolCalls: [], stopReason: "end_turn" },
+      { content: "杭州今天是晴天。", toolCalls: [], stopReason: "end_turn" },
+    );
+    const agent = new ReflectionAgent({
+      client,
+      system: "Answer in Chinese.",
+      tools: [weatherTool],
+    });
+
+    expect(await agent.run("杭州天气怎么样？")).toBe("杭州今天是晴天。");
+    expect(client.requests).toHaveLength(4);
+    expect(client.requests[0]?.system).toContain("draft-review-revise");
+    expect(client.requests[0]?.system).toContain("Answer in Chinese.");
+    expect(client.requests[0]?.messages.at(-1)?.content).toContain("draft answer");
+    expect(client.requests[1]?.messages.at(-1)).toMatchObject({
+      role: "tool",
+      name: "get_weather",
+      content: '{"city":"杭州","condition":"sunny"}',
+    });
+    expect(client.requests[2]?.messages.at(-1)?.content).toContain("Review the draft");
+    expect(client.requests[3]?.messages.at(-1)?.content).toContain("Revise the draft");
+    expect(client.requests[3]?.messages).toContainEqual(
+      expect.objectContaining({
+        role: "assistant",
+        content: "天气表述准确，简洁且直接回应了问题。",
+      }),
+    );
+  });
+
+  it("applies maxSteps across all reflection stages", async () => {
+    const client = new FakeClient(
+      { content: "draft", toolCalls: [], stopReason: "end_turn" },
+      { content: "review", toolCalls: [], stopReason: "end_turn" },
+    );
+    const agent = new ReflectionAgent({ client, maxSteps: 2 });
+
+    await expect(agent.run("question")).rejects.toThrow("max steps");
+    expect(client.requests).toHaveLength(2);
+  });
+
   it("creates the requested agent type", () => {
     const client = new FakeClient({
       content: "done",
@@ -189,6 +273,7 @@ describe("Agent", () => {
     expect(createAgent("plan-and-solve", { client })).toBeInstanceOf(
       PlanAndSolveAgent,
     );
+    expect(createAgent("reflection", { client })).toBeInstanceOf(ReflectionAgent);
   });
 
   it("throws when maxSteps is exceeded", async () => {
@@ -201,5 +286,30 @@ describe("Agent", () => {
     const agent = new Agent({ client, tools: [weatherTool], maxSteps: 2 });
 
     await expect(agent.run("loop")).rejects.toThrow("max steps");
+  });
+
+  it("emits a trace event when a model request fails", async () => {
+    const client: LLMClient = {
+      async chat() {
+        throw new Error("model unavailable");
+      },
+    };
+    const events: AgentEvent[] = [];
+    const agent = new Agent({
+      client,
+      onEvent: (event) => events.push(event),
+    });
+
+    await expect(agent.run("hello")).rejects.toThrow("model unavailable");
+    expect(events.map((event) => event.type)).toEqual([
+      "llm_request",
+      "llm_error",
+    ]);
+    expect(events[1]).toMatchObject({
+      type: "llm_error",
+      requestId: 1,
+      error: "model unavailable",
+      durationMs: expect.any(Number),
+    });
   });
 });

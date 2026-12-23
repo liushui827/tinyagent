@@ -117,12 +117,34 @@ async function main(): Promise<void> {
       system: DEFAULT_SYSTEM_PROMPT,
       tools: [getWeather],
       onEvent(event) {
-        if (event.type === "assistant") {
-          for (const call of event.toolCalls) {
-            console.log(`[tool_call] ${call.name}(${call.arguments})`);
-          }
-        } else {
-          console.log(`[tool_result] ${event.name}: ${event.content}`);
+        switch (event.type) {
+          case "llm_request":
+            console.log(
+              `\n[llm_request #${event.requestId}${event.model ? ` model=${event.model}` : ""}]\n${JSON.stringify(event.request, null, 2)}`,
+            );
+            break;
+          case "llm_response":
+            console.log(
+              `\n[llm_response #${event.requestId}] ${event.durationMs}ms\n${JSON.stringify(event.response, null, 2)}`,
+            );
+            break;
+          case "llm_error":
+            console.error(
+              `\n[llm_error #${event.requestId}] ${event.durationMs}ms: ${event.error}`,
+            );
+            break;
+          case "tool_call":
+            console.log(
+              `\n[tool_call #${event.toolCallId} via request #${event.requestId}] ${event.name}\n${event.arguments}`,
+            );
+            break;
+          case "tool_result":
+            console.log(
+              `[tool_result #${event.toolCallId}] ${event.durationMs}ms${event.isError ? " ERROR" : ""}\n${event.content}`,
+            );
+            break;
+          case "assistant":
+            break;
         }
       },
     });
