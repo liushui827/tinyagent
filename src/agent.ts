@@ -111,6 +111,7 @@ export class Agent {
         maxTokens: this.maxTokens,
         temperature: this.temperature,
       });
+      console.log(`Agent step ${step}: model response: ${JSON.stringify(response)}`);
 
       this.messages.push({
         role: "assistant",

@@ -1,5 +1,9 @@
 import OpenAI from "openai";
 import type {
+  ResponseInputItem,
+  Tool,
+} from "openai/resources/responses/responses.js";
+import type {
   ChatMessage,
   LLMClient,
   LLMRequest,
@@ -22,52 +26,54 @@ export interface OpenAIClientOptions {
   client?: OpenAI;
 }
 
-function toOpenAIMessage(
-  message: ChatMessage,
-): OpenAI.Chat.Completions.ChatCompletionMessageParam {
+function toResponsesInput(message: ChatMessage): ResponseInputItem[] {
   switch (message.role) {
     case "system":
-      return { role: "system", content: message.content };
+      return [{ role: "system", content: message.content }];
     case "user":
-      return { role: "user", content: message.content };
-    case "assistant":
-      if (message.toolCalls && message.toolCalls.length > 0) {
-        return {
-          role: "assistant",
-          content: message.content || null,
-          tool_calls: message.toolCalls.map((call) => ({
-            id: call.id,
-            type: "function",
-            function: { name: call.name, arguments: call.arguments },
-          })),
-        };
+      return [{ role: "user", content: message.content }];
+    case "assistant": {
+      const items: ResponseInputItem[] = [];
+      if (message.content) {
+        items.push({ role: "assistant", content: message.content });
       }
-      return { role: "assistant", content: message.content };
+      for (const call of message.toolCalls ?? []) {
+        items.push({
+          type: "function_call",
+          call_id: call.id,
+          name: call.name,
+          arguments: call.arguments,
+        });
+      }
+      return items;
+    }
     case "tool":
-      return {
-        role: "tool",
-        tool_call_id: message.toolCallId,
-        content: message.content,
-      };
+      return [
+        {
+          type: "function_call_output",
+          call_id: message.toolCallId,
+          output: message.content,
+        },
+      ];
   }
 }
 
-function mapStopReason(finishReason: string | null | undefined): StopReason {
-  switch (finishReason) {
-    case "tool_calls":
-      return "tool_use";
-    case "stop":
-      return "end_turn";
-    case "length":
-      return "max_tokens";
-    default:
-      return "other";
+function mapStopReason(response: OpenAI.Responses.Response): StopReason {
+  if (response.status === "completed") {
+    return "end_turn";
   }
+  if (
+    response.status === "incomplete" &&
+    response.incomplete_details?.reason === "max_output_tokens"
+  ) {
+    return "max_tokens";
+  }
+  return "other";
 }
 
 /**
- * 基于 OpenAI SDK 的 LLMClient 实现。
- * 默认指向 DeepSeek 的 OpenAI 兼容接口，也可通过 baseURL / model 换成任意兼容服务。
+ * 基于 OpenAI SDK 的 LLMClient 实现，使用 Responses API（/responses）。
+ * 默认指向 DeepSeek，也可通过 baseURL / model 换成任意兼容 Responses API 的服务。
  */
 export class OpenAIClient implements LLMClient {
   readonly model: string;
@@ -95,59 +101,50 @@ export class OpenAIClient implements LLMClient {
   }
 
   async chat(request: LLMRequest): Promise<LLMResponse> {
-    const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
-    if (request.system) {
-      messages.push({ role: "system", content: request.system });
-    }
+    const input: ResponseInputItem[] = [];
     for (const message of request.messages) {
-      messages.push(toOpenAIMessage(message));
+      input.push(...toResponsesInput(message));
     }
 
-    const tools: OpenAI.Chat.Completions.ChatCompletionTool[] | undefined =
+    const tools: Tool[] | undefined =
       request.tools && request.tools.length > 0
         ? request.tools.map((tool) => ({
             type: "function",
-            function: {
-              name: tool.name,
-              description: tool.description,
-              parameters: tool.parameters,
-            },
+            name: tool.name,
+            description: tool.description,
+            parameters: tool.parameters,
+            strict: null,
           }))
         : undefined;
 
-    const completion = await this.client.chat.completions.create({
+    const response = await this.client.responses.create({
       model: this.model,
-      messages,
+      instructions: request.system,
+      input,
       tools,
-      max_tokens: request.maxTokens,
+      max_output_tokens: request.maxTokens,
       temperature: request.temperature,
-      stream: false,
     });
 
-    const choice = completion.choices[0];
-    if (!choice) {
-      throw new Error("Model returned no choices");
-    }
-
     const toolCalls: ToolCall[] = [];
-    for (const call of choice.message.tool_calls ?? []) {
-      if (call.type === "function") {
+    for (const item of response.output) {
+      if (item.type === "function_call") {
         toolCalls.push({
-          id: call.id,
-          name: call.function.name,
-          arguments: call.function.arguments,
+          id: item.call_id,
+          name: item.name,
+          arguments: item.arguments,
         });
       }
     }
 
     return {
-      content: choice.message.content ?? "",
+      content: response.output_text ?? "",
       toolCalls,
-      stopReason: mapStopReason(choice.finish_reason),
-      usage: completion.usage
+      stopReason: toolCalls.length > 0 ? "tool_use" : mapStopReason(response),
+      usage: response.usage
         ? {
-            inputTokens: completion.usage.prompt_tokens,
-            outputTokens: completion.usage.completion_tokens,
+            inputTokens: response.usage.input_tokens,
+            outputTokens: response.usage.output_tokens,
           }
         : undefined,
     };

@@ -4,32 +4,27 @@ import { OpenAIClient } from "../src/llm/openai.js";
 import type { LLMRequest } from "../src/llm/types.js";
 
 describe("OpenAIClient", () => {
-  it("maps neutral requests and responses to/from the OpenAI SDK", async () => {
+  it("maps neutral requests and responses to/from the Responses API", async () => {
     const captured: Record<string, unknown>[] = [];
     const fakeClient = {
-      chat: {
-        completions: {
-          create: async (params: Record<string, unknown>) => {
-            captured.push(params);
-            return {
-              choices: [
-                {
-                  finish_reason: "tool_calls",
-                  message: {
-                    content: null,
-                    tool_calls: [
-                      {
-                        id: "call_1",
-                        type: "function",
-                        function: { name: "get_weather", arguments: '{"city":"杭州"}' },
-                      },
-                    ],
-                  },
-                },
-              ],
-              usage: { prompt_tokens: 10, completion_tokens: 5 },
-            };
-          },
+      responses: {
+        create: async (params: Record<string, unknown>) => {
+          captured.push(params);
+          return {
+            status: "completed",
+            output: [
+              {
+                type: "function_call",
+                id: "fc_1",
+                call_id: "call_1",
+                name: "get_weather",
+                arguments: '{"city":"杭州"}',
+                status: "completed",
+              },
+            ],
+            output_text: "",
+            usage: { input_tokens: 10, output_tokens: 5 },
+          };
         },
       },
     };
@@ -58,27 +53,19 @@ describe("OpenAIClient", () => {
     expect(client.model).toBe("deepseek-flash");
     expect(captured[0]).toMatchObject({
       model: "deepseek-flash",
-      stream: false,
-      messages: [
-        { role: "system", content: "sys" },
+      instructions: "sys",
+      input: [
         { role: "user", content: "天气？" },
-        {
-          role: "assistant",
-          content: null,
-          tool_calls: [
-            {
-              id: "call_0",
-              type: "function",
-              function: { name: "get_weather", arguments: "{}" },
-            },
-          ],
-        },
-        { role: "tool", tool_call_id: "call_0", content: "ok" },
+        { type: "function_call", call_id: "call_0", name: "get_weather", arguments: "{}" },
+        { type: "function_call_output", call_id: "call_0", output: "ok" },
       ],
       tools: [
         {
           type: "function",
-          function: { name: "get_weather", description: "weather", parameters: { type: "object" } },
+          name: "get_weather",
+          description: "weather",
+          parameters: { type: "object" },
+          strict: null,
         },
       ],
     });
