@@ -2,6 +2,7 @@ export {
   Agent,
   ReactAgent,
   PlanAndSolveAgent,
+  ReflectionAgent,
   AGENT_TYPES,
   createAgent,
   type AgentEvent,

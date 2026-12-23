@@ -1,18 +1,48 @@
 import type {
   ChatMessage,
   LLMClient,
+  LLMRequest,
+  LLMResponse,
   ToolCall,
 } from "../llm/types.js";
 import { toToolSpec, type Tool } from "../tools/index.js";
 
 export type AgentEvent =
+  | {
+      type: "llm_request";
+      requestId: number;
+      model?: string;
+      request: LLMRequest;
+    }
+  | {
+      type: "llm_response";
+      requestId: number;
+      response: LLMResponse;
+      durationMs: number;
+    }
+  | {
+      type: "llm_error";
+      requestId: number;
+      error: string;
+      durationMs: number;
+    }
   | { type: "assistant"; content: string; toolCalls: ToolCall[] }
   | {
-      type: "tool_result";
+      type: "tool_call";
+      requestId: number;
       toolCallId: string;
       name: string;
+      arguments: string;
+    }
+  | {
+      type: "tool_result";
+      requestId: number;
+      toolCallId: string;
+      name: string;
+      arguments: string;
       content: string;
       isError: boolean;
+      durationMs: number;
     };
 
 export interface AgentOptions {
@@ -81,10 +111,11 @@ export class Agent {
   private readonly system?: string;
   private readonly tools: Map<string, Tool>;
   private readonly specs: ReturnType<typeof toToolSpec>[] | undefined;
-  private readonly maxSteps: number;
+  protected readonly maxSteps: number;
   private readonly maxTokens?: number;
   private readonly temperature?: number;
   private readonly onEvent?: (event: AgentEvent) => void;
+  private requestCount = 0;
 
   constructor(options: AgentOptions) {
     this.client = options.client;
@@ -104,52 +135,114 @@ export class Agent {
     this.messages.push({ role: "user", content: userMessage });
 
     for (let step = 0; step < this.maxSteps; step++) {
-      const response = await this.client.chat({
-        system: this.system,
-        messages: this.messages,
-        tools: this.specs,
-        maxTokens: this.maxTokens,
-        temperature: this.temperature,
-      });
-
-      this.messages.push({
-        role: "assistant",
-        content: response.content,
-        ...(response.toolCalls.length > 0 ? { toolCalls: response.toolCalls } : {}),
-      });
-      this.onEvent?.({
-        type: "assistant",
-        content: response.content,
-        toolCalls: response.toolCalls,
-      });
+      const { requestId, response } = await this.requestModel();
+      this.recordAssistantResponse(response);
 
       if (response.toolCalls.length === 0) {
         return response.content;
       }
 
-      for (const call of response.toolCalls) {
-        const tool = this.tools.get(call.name);
-        const result: ToolExecutionResult = tool
-          ? await executeTool(tool, call)
-          : { content: `Error: unknown tool "${call.name}"`, isError: true };
-
-        this.messages.push({
-          role: "tool",
-          toolCallId: call.id,
-          name: call.name,
-          content: result.content,
-          ...(result.isError ? { isError: true } : {}),
-        });
-        this.onEvent?.({
-          type: "tool_result",
-          toolCallId: call.id,
-          name: call.name,
-          content: result.content,
-          isError: result.isError,
-        });
-      }
+      await this.executeToolCalls(response.toolCalls, requestId);
     }
 
     throw new Error(`Agent exceeded max steps (${this.maxSteps}) without a final answer`);
+  }
+
+  protected async requestModel(): Promise<{
+    requestId: number;
+    response: LLMResponse;
+  }> {
+    const requestId = ++this.requestCount;
+    const request: LLMRequest = {
+      system: this.system,
+      messages: this.messages.map((message) => ({
+        ...message,
+        ...(message.role === "assistant" && message.toolCalls
+          ? { toolCalls: [...message.toolCalls] }
+          : {}),
+      })),
+      tools: this.specs,
+      maxTokens: this.maxTokens,
+      temperature: this.temperature,
+    };
+    const startedAt = Date.now();
+    this.onEvent?.({
+      type: "llm_request",
+      requestId,
+      model: this.client.model,
+      request: structuredClone(request),
+    });
+
+    let response: LLMResponse;
+    try {
+      response = await this.client.chat(request);
+    } catch (error) {
+      this.onEvent?.({
+        type: "llm_error",
+        requestId,
+        error: errorMessage(error),
+        durationMs: Date.now() - startedAt,
+      });
+      throw error;
+    }
+
+    this.onEvent?.({
+      type: "llm_response",
+      requestId,
+      response: structuredClone(response),
+      durationMs: Date.now() - startedAt,
+    });
+    return { requestId, response };
+  }
+
+  protected recordAssistantResponse(response: LLMResponse): void {
+    this.messages.push({
+      role: "assistant",
+      content: response.content,
+      ...(response.toolCalls.length > 0 ? { toolCalls: response.toolCalls } : {}),
+    });
+    this.onEvent?.({
+      type: "assistant",
+      content: response.content,
+      toolCalls: response.toolCalls,
+    });
+  }
+
+  protected async executeToolCalls(
+    toolCalls: ToolCall[],
+    requestId: number,
+  ): Promise<void> {
+    for (const call of toolCalls) {
+      this.onEvent?.({
+        type: "tool_call",
+        requestId,
+        toolCallId: call.id,
+        name: call.name,
+        arguments: call.arguments,
+      });
+      const startedAt = Date.now();
+      const tool = this.tools.get(call.name);
+      const result: ToolExecutionResult = tool
+        ? await executeTool(tool, call)
+        : { content: `Error: unknown tool "${call.name}"`, isError: true };
+
+      this.messages.push({
+        role: "tool",
+        toolCallId: call.id,
+        name: call.name,
+        content: result.content,
+        ...(result.isError ? { isError: true } : {}),
+      });
+      this.onEvent?.({
+        type: "tool_result",
+        requestId,
+        toolCallId: call.id,
+        name: call.name,
+        arguments: call.arguments,
+        content: result.content,
+        isError: result.isError,
+        durationMs: Date.now() - startedAt,
+      });
+    }
   }
 }

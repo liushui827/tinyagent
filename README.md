@@ -10,6 +10,8 @@ A tiny TypeScript agent framework built on the OpenAI SDK (defaults to DeepSeek'
 - `Agent` — minimal loop: call model → execute tool calls → feed results back → repeat
 - `ReactAgent` — ReAct-style reasoning and tool-observation loop
 - `PlanAndSolveAgent` — plans actionable steps before executing them
+- `ReflectionAgent` — drafts, reviews, and refines its answer
+- CLI trace logs — full model requests/responses and tool inputs/results with timings
 
 ## Requirements
 
@@ -37,6 +39,7 @@ explicitly:
 pnpm start --agent basic "杭州今天天气怎么样？"
 pnpm start --agent react "杭州今天天气怎么样？"
 pnpm start --agent plan-and-solve "杭州今天天气怎么样？"
+pnpm start --agent reflection "杭州今天天气怎么样？"
 ```
 
 ```ts
@@ -71,6 +74,7 @@ src/
     basic.ts        # basic tool-calling agent
     react.ts        # ReAct agent
     plan-and-solve.ts # Plan-and-Solve agent
+    reflection.ts    # Reflection agent
   tools/
     index.ts        # re-exports helpers and all tools
     core.ts         # defineTool / toToolSpec
