@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { Agent } from "../src/agent.js";
+import {
+  PlanAndSolveAgent,
+  ReactAgent,
+  createAgent,
+} from "../src/agents/index.js";
 import type { LLMClient, LLMRequest, LLMResponse } from "../src/llm/types.js";
 import { defineTool } from "../src/tools/index.js";
 
@@ -115,6 +120,75 @@ describe("Agent", () => {
       isError: true,
       content: expect.stringContaining("city"),
     });
+  });
+
+  it("runs ReAct tool calls and incorporates tool observations", async () => {
+    const client = new FakeClient(
+      {
+        content: "",
+        toolCalls: [
+          { id: "call_1", name: "get_weather", arguments: '{"city":"杭州"}' },
+        ],
+        stopReason: "tool_use",
+      },
+      { content: "杭州今天是晴天。", toolCalls: [], stopReason: "end_turn" },
+    );
+    const agent = new ReactAgent({
+      client,
+      system: "Answer in Chinese.",
+      tools: [weatherTool],
+    });
+
+    expect(await agent.run("杭州天气怎么样？")).toBe("杭州今天是晴天。");
+    expect(client.requests[0]?.system).toContain("ReAct pattern");
+    expect(client.requests[0]?.system).toContain("Answer in Chinese.");
+    expect(client.requests[1]?.messages.at(-1)).toMatchObject({
+      role: "tool",
+      name: "get_weather",
+      content: '{"city":"杭州","condition":"sunny"}',
+    });
+  });
+
+  it("uses a plan before solving and incorporates tool observations", async () => {
+    const client = new FakeClient(
+      {
+        content: "",
+        toolCalls: [
+          { id: "call_1", name: "get_weather", arguments: '{"city":"杭州"}' },
+        ],
+        stopReason: "tool_use",
+      },
+      { content: "杭州今天是晴天。", toolCalls: [], stopReason: "end_turn" },
+    );
+    const agent = new PlanAndSolveAgent({
+      client,
+      system: "Answer in Chinese.",
+      tools: [weatherTool],
+    });
+
+    expect(await agent.run("杭州天气怎么样？")).toBe("杭州今天是晴天。");
+    expect(client.requests[0]?.system).toContain("Plan-and-Solve approach");
+    expect(client.requests[0]?.system).toContain("concise, ordered plan");
+    expect(client.requests[0]?.system).toContain("Answer in Chinese.");
+    expect(client.requests[1]?.messages.at(-1)).toMatchObject({
+      role: "tool",
+      name: "get_weather",
+      content: '{"city":"杭州","condition":"sunny"}',
+    });
+  });
+
+  it("creates the requested agent type", () => {
+    const client = new FakeClient({
+      content: "done",
+      toolCalls: [],
+      stopReason: "end_turn",
+    });
+
+    expect(createAgent("basic", { client })).toBeInstanceOf(Agent);
+    expect(createAgent("react", { client })).toBeInstanceOf(ReactAgent);
+    expect(createAgent("plan-and-solve", { client })).toBeInstanceOf(
+      PlanAndSolveAgent,
+    );
   });
 
   it("throws when maxSteps is exceeded", async () => {

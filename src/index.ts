@@ -1,4 +1,13 @@
-export { Agent, type AgentEvent, type AgentOptions } from "./agent.js";
+export {
+  Agent,
+  ReactAgent,
+  PlanAndSolveAgent,
+  AGENT_TYPES,
+  createAgent,
+  type AgentEvent,
+  type AgentOptions,
+  type AgentType,
+} from "./agents/index.js";
 export { defineTool, getWeather, toToolSpec, type Tool } from "./tools/index.js";
 export {
   DEFAULT_DEEPSEEK_MODEL,

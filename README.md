@@ -8,6 +8,8 @@ A tiny TypeScript agent framework built on the OpenAI SDK (defaults to DeepSeek'
 - `OpenAIClient` — OpenAI SDK implementation pointed at DeepSeek by default (`https://api.deepseek.com`, model `deepseek-flash`)
 - `defineTool` — zod-schema tools with automatic JSON Schema generation and argument validation
 - `Agent` — minimal loop: call model → execute tool calls → feed results back → repeat
+- `ReactAgent` — ReAct-style reasoning and tool-observation loop
+- `PlanAndSolveAgent` — plans actionable steps before executing them
 
 ## Requirements
 
@@ -25,6 +27,16 @@ cp .env.example .env    # fill in DEEPSEEK_API_KEY
 
 ```bash
 pnpm start "杭州今天天气怎么样？"
+```
+
+Without arguments, the CLI lets you choose an agent and opens an interactive
+conversation. Enter `/exit` or `/quit` to end it. You can also choose an agent
+explicitly:
+
+```bash
+pnpm start --agent basic "杭州今天天气怎么样？"
+pnpm start --agent react "杭州今天天气怎么样？"
+pnpm start --agent plan-and-solve "杭州今天天气怎么样？"
 ```
 
 ```ts
@@ -53,7 +65,12 @@ console.log(await agent.run("杭州天气怎么样？"));
 src/
   index.ts          # public exports
   cli.ts            # example CLI entry
-  agent.ts          # Agent loop
+  agent.ts          # backward-compatible Agent export
+  agents/
+    index.ts        # agent registry and factory
+    basic.ts        # basic tool-calling agent
+    react.ts        # ReAct agent
+    plan-and-solve.ts # Plan-and-Solve agent
   tools/
     index.ts        # re-exports helpers and all tools
     core.ts         # defineTool / toToolSpec
