@@ -9,7 +9,7 @@ A tiny TypeScript agent framework built on the OpenAI SDK (defaults to DeepSeek'
 - `defineTool` — zod-schema tools with automatic JSON Schema generation and argument validation
 - `Agent` — minimal loop: call model → execute tool calls → feed results back → repeat
 - `ReactAgent` — ReAct-style reasoning and tool-observation loop
-- `PlanAndSolveAgent` — plans actionable steps before executing them
+- `PlanAndSolveAgent` — generates a plan in a separate model call, then executes it with available tools
 - `ReflectionAgent` — drafts, reviews, and refines its answer
 - CLI trace logs — full model requests/responses and tool inputs/results with timings
 

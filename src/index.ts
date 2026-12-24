@@ -17,6 +17,7 @@ export {
   type AssistantMessage,
   type ChatMessage,
   type LLMClient,
+  type LLMReasoningItem,
   type LLMRequest,
   type LLMResponse,
   type LLMToolSpec,

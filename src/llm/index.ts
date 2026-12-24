@@ -2,6 +2,7 @@ export type {
   AssistantMessage,
   ChatMessage,
   LLMClient,
+  LLMReasoningItem,
   LLMRequest,
   LLMResponse,
   LLMToolSpec,

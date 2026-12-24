@@ -14,6 +14,13 @@ describe("DeepSeekClient", () => {
             status: "completed",
             output: [
               {
+                type: "reasoning",
+                id: "rs_1",
+                summary: [],
+                content: [{ type: "reasoning_text", text: "先查询天气。" }],
+                status: "completed",
+              },
+              {
                 type: "function_call",
                 id: "fc_1",
                 call_id: "call_1",
@@ -75,9 +82,40 @@ describe("DeepSeekClient", () => {
       toolCalls: [
         { id: "call_1", name: "get_weather", arguments: '{"city":"杭州"}' },
       ],
+      reasoningItems: [
+        {
+          type: "reasoning",
+          id: "rs_1",
+          summary: [],
+          content: [{ type: "reasoning_text", text: "先查询天气。" }],
+          status: "completed",
+        },
+      ],
       stopReason: "tool_use",
       usage: { inputTokens: 10, outputTokens: 5 },
     });
+
+    await client.chat({
+      messages: [
+        {
+          role: "assistant",
+          content: "",
+          reasoningItems: response.reasoningItems,
+          toolCalls: response.toolCalls,
+        },
+        { role: "tool", toolCallId: "call_1", name: "get_weather", content: "晴" },
+      ],
+    });
+    expect(captured[1]?.input).toEqual([
+      response.reasoningItems?.[0],
+      {
+        type: "function_call",
+        call_id: "call_1",
+        name: "get_weather",
+        arguments: '{"city":"杭州"}',
+      },
+      { type: "function_call_output", call_id: "call_1", output: "晴" },
+    ]);
   });
 
   it("throws a helpful error when no API key is configured", () => {
