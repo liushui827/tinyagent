@@ -34,7 +34,7 @@ export class ReactAgent extends Agent {
     while (steps < this.maxSteps) {
       const { response: thought } = await this.requestModel({
         system: this.withUserSystem(THOUGHT_PROMPT),
-        tools: undefined,
+        tools: this.specs,
       });
       steps++;
 
