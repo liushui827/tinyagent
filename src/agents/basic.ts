@@ -148,14 +148,17 @@ export class Agent {
     throw new Error(`Agent exceeded max steps (${this.maxSteps}) without a final answer`);
   }
 
-  protected async requestModel(): Promise<{
+  protected async requestModel(
+    overrides: Pick<Partial<LLMRequest>, "system" | "messages" | "tools"> = {},
+  ): Promise<{
     requestId: number;
     response: LLMResponse;
   }> {
     const requestId = ++this.requestCount;
+    const messages = overrides.messages ?? this.messages;
     const request: LLMRequest = {
-      system: this.system,
-      messages: this.messages.map((message) => ({
+      system: "system" in overrides ? overrides.system : this.system,
+      messages: messages.map((message) => ({
         ...message,
         ...(message.role === "assistant" && message.toolCalls
           ? { toolCalls: [...message.toolCalls] }
@@ -164,7 +167,7 @@ export class Agent {
           ? { reasoningItems: structuredClone(message.reasoningItems) }
           : {}),
       })),
-      tools: this.specs,
+      tools: "tools" in overrides ? overrides.tools : this.specs,
       maxTokens: this.maxTokens,
       temperature: this.temperature,
     };

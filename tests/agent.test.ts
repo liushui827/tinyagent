@@ -206,6 +206,20 @@ describe("Agent", () => {
   it("uses a plan before solving and incorporates tool observations", async () => {
     const client = new FakeClient(
       {
+        content: "1. 查询杭州天气。\n2. 根据查询结果回答。",
+        reasoningItems: [
+          {
+            type: "reasoning",
+            id: "rs_plan",
+            summary: [],
+            content: [{ type: "reasoning_text", text: "先确认地点和天气。" }],
+            status: "completed",
+          },
+        ],
+        toolCalls: [],
+        stopReason: "end_turn",
+      },
+      {
         content: "",
         toolCalls: [
           { id: "call_1", name: "get_weather", arguments: '{"city":"杭州"}' },
@@ -221,14 +235,59 @@ describe("Agent", () => {
     });
 
     expect(await agent.run("杭州天气怎么样？")).toBe("杭州今天是晴天。");
-    expect(client.requests[0]?.system).toContain("Plan-and-Solve approach");
-    expect(client.requests[0]?.system).toContain("concise, ordered plan");
+    expect(client.requests).toHaveLength(3);
+    expect(client.requests[0]?.system).toContain("规划阶段");
     expect(client.requests[0]?.system).toContain("Answer in Chinese.");
-    expect(client.requests[1]?.messages.at(-1)).toMatchObject({
+    expect(client.requests[0]?.tools).toBeUndefined();
+    expect(client.requests[1]?.system).toContain("执行阶段");
+    expect(client.requests[1]?.system).toContain("Answer in Chinese.");
+    expect(client.requests[1]?.tools).toEqual([
+      expect.objectContaining({ name: "get_weather" }),
+    ]);
+    expect(client.requests[1]?.messages).toContainEqual(
+      expect.objectContaining({
+        role: "assistant",
+        content: "1. 查询杭州天气。\n2. 根据查询结果回答。",
+        reasoningItems: [
+          expect.objectContaining({
+            id: "rs_plan",
+            content: [{ type: "reasoning_text", text: "先确认地点和天气。" }],
+          }),
+        ],
+      }),
+    );
+    expect(client.requests[2]?.messages.at(-1)).toMatchObject({
       role: "tool",
       name: "get_weather",
       content: '{"city":"杭州","condition":"sunny"}',
     });
+  });
+
+  it("counts the planning request toward maxSteps", async () => {
+    const client = new FakeClient({
+      content: "1. Find the answer.",
+      toolCalls: [],
+      stopReason: "end_turn",
+    });
+    const agent = new PlanAndSolveAgent({ client, maxSteps: 1 });
+
+    await expect(agent.run("question")).rejects.toThrow("max steps");
+    expect(client.requests).toHaveLength(1);
+  });
+
+  it("rejects a planner response that does not contain a text-only plan", async () => {
+    const client = new FakeClient({
+      content: "",
+      toolCalls: [{ id: "c1", name: "get_weather", arguments: '{"city":"杭州"}' }],
+      stopReason: "tool_use",
+    });
+    const agent = new PlanAndSolveAgent({ client, tools: [weatherTool] });
+
+    await expect(agent.run("杭州天气怎么样？")).rejects.toThrow(
+      "planner returned tool calls",
+    );
+    expect(client.requests).toHaveLength(1);
+    expect(client.requests[0]?.tools).toBeUndefined();
   });
 
   it("reviews and revises its answer while incorporating tool observations", async () => {
