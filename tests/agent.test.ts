@@ -199,7 +199,9 @@ describe("Agent", () => {
     expect(client.requests).toHaveLength(4);
     expect(client.requests[0]?.system).toContain("思考阶段");
     expect(client.requests[0]?.system).toContain("Answer in Chinese.");
-    expect(client.requests[0]?.tools).toBeUndefined();
+    expect(client.requests[0]?.tools).toEqual([
+      expect.objectContaining({ name: "get_weather" }),
+    ]);
     expect(client.requests[1]?.system).toContain("行动阶段");
     expect(client.requests[1]?.system).toContain("Answer in Chinese.");
     expect(client.requests[1]?.tools).toEqual([
@@ -260,7 +262,10 @@ describe("Agent", () => {
       "杭州位于中国，今天是晴天。",
     );
     expect(client.requests).toHaveLength(6);
-    expect(client.requests[0]?.tools).toBeUndefined();
+    expect(client.requests[0]?.tools).toEqual([
+      expect.objectContaining({ name: "lookup_city" }),
+      expect.objectContaining({ name: "get_weather" }),
+    ]);
     expect(client.requests[1]?.tools).toEqual([
       expect.objectContaining({ name: "lookup_city" }),
       expect.objectContaining({ name: "get_weather" }),

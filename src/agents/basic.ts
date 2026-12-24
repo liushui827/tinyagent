@@ -110,7 +110,7 @@ export class Agent {
   private readonly client: LLMClient;
   private readonly system?: string;
   private readonly tools: Map<string, Tool>;
-  private readonly specs: ReturnType<typeof toToolSpec>[] | undefined;
+  protected readonly specs: ReturnType<typeof toToolSpec>[] | undefined;
   protected readonly maxSteps: number;
   private readonly maxTokens?: number;
   private readonly temperature?: number;
