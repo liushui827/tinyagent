@@ -6,6 +6,7 @@ import type {
 import type {
   ChatMessage,
   LLMClient,
+  LLMReasoningItem,
   LLMRequest,
   LLMResponse,
   StopReason,
@@ -34,6 +35,7 @@ function toResponsesInput(message: ChatMessage): ResponseInputItem[] {
       return [{ role: "user", content: message.content }];
     case "assistant": {
       const items: ResponseInputItem[] = [];
+      items.push(...(message.reasoningItems ?? []));
       if (message.content) {
         items.push({ role: "assistant", content: message.content });
       }
@@ -127,6 +129,7 @@ export class DeepSeekClient implements LLMClient {
     });
 
     const toolCalls: ToolCall[] = [];
+    const reasoningItems: LLMReasoningItem[] = [];
     for (const item of response.output) {
       if (item.type === "function_call") {
         toolCalls.push({
@@ -134,12 +137,24 @@ export class DeepSeekClient implements LLMClient {
           name: item.name,
           arguments: item.arguments,
         });
+      } else if (item.type === "reasoning") {
+        reasoningItems.push({
+          type: "reasoning",
+          id: item.id,
+          summary: item.summary,
+          ...(item.content ? { content: item.content } : {}),
+          ...(item.encrypted_content !== undefined
+            ? { encrypted_content: item.encrypted_content }
+            : {}),
+          ...(item.status ? { status: item.status } : {}),
+        });
       }
     }
 
     return {
       content: response.output_text ?? "",
       toolCalls,
+      ...(reasoningItems.length > 0 ? { reasoningItems } : {}),
       stopReason: toolCalls.length > 0 ? "tool_use" : mapStopReason(response),
       usage: response.usage
         ? {

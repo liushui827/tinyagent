@@ -5,6 +5,15 @@ export interface ToolCall {
   arguments: string;
 }
 
+export interface LLMReasoningItem {
+  type: "reasoning";
+  id: string;
+  summary: { type: "summary_text"; text: string }[];
+  content?: { type: "reasoning_text"; text: string }[];
+  encrypted_content?: string | null;
+  status?: "in_progress" | "completed" | "incomplete";
+}
+
 export interface SystemMessage {
   role: "system";
   content: string;
@@ -19,6 +28,7 @@ export interface AssistantMessage {
   role: "assistant";
   content: string;
   toolCalls?: ToolCall[];
+  reasoningItems?: LLMReasoningItem[];
 }
 
 export interface ToolResultMessage {
@@ -60,6 +70,7 @@ export interface LLMUsage {
 export interface LLMResponse {
   content: string;
   toolCalls: ToolCall[];
+  reasoningItems?: LLMReasoningItem[];
   stopReason: StopReason;
   usage?: LLMUsage;
 }
