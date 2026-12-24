@@ -7,8 +7,9 @@ const REACT_SYSTEM_PROMPT = [
 
 const THOUGHT_PROMPT = [
   "现在进入 ReAct 循环的思考阶段。",
-  "回顾用户请求和此前所有观察，用一句简洁的话说明下一步需要什么信息或采取什么行动。",
-  "不要调用工具、不要给出最终答案，也不要泄露私有思维链。",
+  "回顾用户请求和此前所有观察，判断下一步需要什么信息或采取什么行动。",
+  "需要工具时可以直接调用工具；如果暂时不需要工具，用一句简洁的话说明下一步判断。",
+  "不要给出最终答案，也不要泄露私有思维链。",
 ].join(" ");
 
 const ACTION_PROMPT = [
@@ -32,19 +33,22 @@ export class ReactAgent extends Agent {
     let steps = 0;
 
     while (steps < this.maxSteps) {
-      const { response: thought } = await this.requestModel({
-        system: this.withUserSystem(THOUGHT_PROMPT),
-        tools: this.specs,
-      });
+      const { requestId: thoughtRequestId, response: thought } =
+        await this.requestModel({
+          system: this.withUserSystem(THOUGHT_PROMPT),
+          tools: this.specs,
+        });
       steps++;
 
+      this.recordAssistantResponse(thought);
+
       if (thought.toolCalls.length > 0) {
-        throw new Error("ReAct thought phase returned tool calls");
+        await this.executeToolCalls(thought.toolCalls, thoughtRequestId);
+        continue;
       }
       if (!thought.content.trim()) {
         throw new Error("ReAct thought phase returned an empty next-step summary");
       }
-      this.recordAssistantResponse(thought);
 
       if (steps >= this.maxSteps) {
         break;
