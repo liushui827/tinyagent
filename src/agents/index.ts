@@ -1,12 +1,12 @@
 import { Agent, type AgentOptions } from "./basic.js";
 import { PlanAndSolveAgent } from "./plan-and-solve.js";
 import { ReflectionAgent } from "./reflection.js";
-import { ReactAgent } from "./react.js";
+import { ReactAgent } from "./re-act.js";
 
 export { Agent, type AgentEvent, type AgentOptions } from "./basic.js";
 export { PlanAndSolveAgent } from "./plan-and-solve.js";
 export { ReflectionAgent } from "./reflection.js";
-export { ReactAgent } from "./react.js";
+export { ReactAgent } from "./re-act.js";
 
 export const AGENT_TYPES = [
   { id: "basic", label: "基础 Agent" },
