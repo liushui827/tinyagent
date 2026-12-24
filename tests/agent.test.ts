@@ -232,16 +232,16 @@ describe("Agent", () => {
 
     expect(await agent.run("杭州天气怎么样？")).toBe("杭州今天是晴天。");
     expect(client.requests).toHaveLength(4);
-    expect(client.requests[0]?.system).toContain("draft-review-revise");
+    expect(client.requests[0]?.system).toContain("起草—审查—修订");
     expect(client.requests[0]?.system).toContain("Answer in Chinese.");
-    expect(client.requests[0]?.messages.at(-1)?.content).toContain("draft answer");
+    expect(client.requests[0]?.messages.at(-1)?.content).toContain("起草答案");
     expect(client.requests[1]?.messages.at(-1)).toMatchObject({
       role: "tool",
       name: "get_weather",
       content: '{"city":"杭州","condition":"sunny"}',
     });
-    expect(client.requests[2]?.messages.at(-1)?.content).toContain("Review the draft");
-    expect(client.requests[3]?.messages.at(-1)?.content).toContain("Revise the draft");
+    expect(client.requests[2]?.messages.at(-1)?.content).toContain("审查上面的草案");
+    expect(client.requests[3]?.messages.at(-1)?.content).toContain("修订草案");
     expect(client.requests[3]?.messages).toContainEqual(
       expect.objectContaining({
         role: "assistant",

@@ -1,11 +1,11 @@
 import { Agent, type AgentOptions } from "./basic.js";
 
 const REFLECTION_SYSTEM_PROMPT = [
-  "Use a draft-review-revise approach to solve the user's request.",
-  "First prepare a draft answer, then check it for correctness, completeness, relevance, and clarity.",
-  "Use available tools when needed and incorporate their results; revise the answer to address any issues found.",
-  "When the review is complete, provide only the polished final answer.",
-  "Do not reveal private chain-of-thought or internal review notes.",
+  "采用“起草—审查—修订”的流程解决用户的请求。",
+  "首先起草答案，然后检查其准确性、完整性、相关性和清晰度。",
+  "需要时使用可用工具并结合工具结果；根据发现的问题修订答案。",
+  "审查完成后，只提供润色后的最终答案。",
+  "不要展示私有的逐步思考过程或内部审查记录。",
 ].join(" ");
 
 export class ReflectionAgent extends Agent {
@@ -23,9 +23,9 @@ export class ReflectionAgent extends Agent {
 
     let steps = 0;
     const stages = [
-      "Prepare a draft answer to the user's original request. Use available tools if needed. Return only the draft; do not review it yet.",
-      "Review the draft answer above for correctness, completeness, relevance, and clarity. State concrete issues to fix, or say that it is sound. Do not write the final answer yet.",
-      "Revise the draft using the review above. Return only the polished final answer.",
+      "根据用户的原始请求起草答案。需要时使用可用工具。只返回草案，不要现在审查。",
+      "审查上面的草案，检查准确性、完整性、相关性和清晰度。明确指出需要修改的问题；如果草案没有问题，就说明草案可靠。暂不编写最终答案。",
+      "根据上面的审查意见修订草案。只返回润色后的最终答案。",
     ];
 
     for (const [index, instruction] of stages.entries()) {
