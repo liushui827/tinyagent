@@ -305,6 +305,33 @@ describe("Agent", () => {
     );
   });
 
+  it("executes tool calls returned during the ReAct thought phase", async () => {
+    const client = new FakeClient(
+      {
+        content: "",
+        toolCalls: [
+          { id: "call_1", name: "get_weather", arguments: '{"city":"杭州"}' },
+        ],
+        stopReason: "tool_use",
+      },
+      { content: "工具观察显示杭州天气晴朗。", toolCalls: [], stopReason: "end_turn" },
+      { content: "杭州今天是晴天。", toolCalls: [], stopReason: "end_turn" },
+    );
+    const agent = new ReactAgent({ client, tools: [weatherTool] });
+
+    expect(await agent.run("杭州天气怎么样？")).toBe("杭州今天是晴天。");
+    expect(client.requests).toHaveLength(3);
+    expect(client.requests[0]?.tools).toEqual([
+      expect.objectContaining({ name: "get_weather" }),
+    ]);
+    expect(client.requests[1]?.messages.at(-1)).toMatchObject({
+      role: "tool",
+      toolCallId: "call_1",
+      name: "get_weather",
+      content: '{"city":"杭州","condition":"sunny"}',
+    });
+  });
+
   it("counts ReAct thought and action requests toward maxSteps", async () => {
     const client = new FakeClient({
       content: "需要查询天气。",
