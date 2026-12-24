@@ -8,7 +8,8 @@ A tiny TypeScript agent framework built on the OpenAI SDK (defaults to DeepSeek'
 - `OpenAIClient` — OpenAI SDK implementation pointed at DeepSeek by default (`https://api.deepseek.com`, model `deepseek-flash`)
 - `defineTool` — zod-schema tools with automatic JSON Schema generation and argument validation
 - `Agent` — minimal loop: call model → execute tool calls → feed results back → repeat
-- `ReactAgent` — ReAct-style reasoning and tool-observation loop
+- `ReactAgent` — explicit Thought → Action → Observation cycles; Thought requests do not receive tools, and Action requests can execute tools
+- ReAct Thought and Action phases each count as one model request toward `maxSteps`
 - `PlanAndSolveAgent` — generates an explicit plan in a separate model call, then executes it with available tools
 - `ReflectionAgent` — drafts, reviews, and refines its answer
 - CLI trace logs — full model requests/responses and tool inputs/results with timings
@@ -72,7 +73,7 @@ src/
   agents/
     index.ts        # agent registry and factory
     basic.ts        # basic tool-calling agent
-    react.ts        # ReAct agent
+    re-act.ts       # ReAct agent
     plan-and-solve.ts # Plan-and-Solve agent
     reflection.ts    # Reflection agent
   tools/

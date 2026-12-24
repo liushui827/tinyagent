@@ -178,6 +178,7 @@ describe("Agent", () => {
 
   it("runs ReAct tool calls and incorporates tool observations", async () => {
     const client = new FakeClient(
+      { content: "需要先查询杭州的天气。", toolCalls: [], stopReason: "end_turn" },
       {
         content: "",
         toolCalls: [
@@ -185,6 +186,7 @@ describe("Agent", () => {
         ],
         stopReason: "tool_use",
       },
+      { content: "天气工具返回了晴天。", toolCalls: [], stopReason: "end_turn" },
       { content: "杭州今天是晴天。", toolCalls: [], stopReason: "end_turn" },
     );
     const agent = new ReactAgent({
@@ -194,13 +196,121 @@ describe("Agent", () => {
     });
 
     expect(await agent.run("杭州天气怎么样？")).toBe("杭州今天是晴天。");
-    expect(client.requests[0]?.system).toContain("ReAct pattern");
+    expect(client.requests).toHaveLength(4);
+    expect(client.requests[0]?.system).toContain("思考阶段");
     expect(client.requests[0]?.system).toContain("Answer in Chinese.");
+    expect(client.requests[0]?.tools).toBeUndefined();
+    expect(client.requests[1]?.system).toContain("行动阶段");
+    expect(client.requests[1]?.system).toContain("Answer in Chinese.");
+    expect(client.requests[1]?.tools).toEqual([
+      expect.objectContaining({ name: "get_weather" }),
+    ]);
     expect(client.requests[1]?.messages.at(-1)).toMatchObject({
+      role: "assistant",
+      content: "需要先查询杭州的天气。",
+    });
+    expect(client.requests[2]?.messages.at(-1)).toMatchObject({
       role: "tool",
       name: "get_weather",
       content: '{"city":"杭州","condition":"sunny"}',
     });
+    expect(client.requests[3]?.messages).toContainEqual(
+      expect.objectContaining({
+        role: "assistant",
+        content: "天气工具返回了晴天。",
+      }),
+    );
+  });
+
+  it("continues the ReAct cycle using each tool result as an observation", async () => {
+    const lookupTool = defineTool({
+      name: "lookup_city",
+      description: "Look up a city's country",
+      schema: z.object({ city: z.string() }),
+      execute({ city }) {
+        return JSON.stringify({ city, country: "China" });
+      },
+    });
+    const client = new FakeClient(
+      { content: "先查出杭州所在的国家。", toolCalls: [], stopReason: "end_turn" },
+      {
+        content: "",
+        toolCalls: [
+          { id: "call_1", name: "lookup_city", arguments: '{"city":"杭州"}' },
+        ],
+        stopReason: "tool_use",
+      },
+      { content: "已观察到杭州位于中国，现在查询天气。", toolCalls: [], stopReason: "end_turn" },
+      {
+        content: "",
+        toolCalls: [
+          { id: "call_2", name: "get_weather", arguments: '{"city":"杭州"}' },
+        ],
+        stopReason: "tool_use",
+      },
+      { content: "天气查询结果是晴天。", toolCalls: [], stopReason: "end_turn" },
+      { content: "杭州位于中国，今天是晴天。", toolCalls: [], stopReason: "end_turn" },
+    );
+    const agent = new ReactAgent({
+      client,
+      tools: [lookupTool, weatherTool],
+    });
+
+    expect(await agent.run("查明杭州所在国家并告诉我天气。")).toBe(
+      "杭州位于中国，今天是晴天。",
+    );
+    expect(client.requests).toHaveLength(6);
+    expect(client.requests[0]?.tools).toBeUndefined();
+    expect(client.requests[1]?.tools).toEqual([
+      expect.objectContaining({ name: "lookup_city" }),
+      expect.objectContaining({ name: "get_weather" }),
+    ]);
+    expect(client.requests[2]?.messages).toContainEqual(
+      expect.objectContaining({
+        role: "tool",
+        toolCallId: "call_1",
+        name: "lookup_city",
+        content: '{"city":"杭州","country":"China"}',
+      }),
+    );
+    expect(client.requests[3]?.messages).toContainEqual(
+      expect.objectContaining({
+        role: "assistant",
+        content: "已观察到杭州位于中国，现在查询天气。",
+      }),
+    );
+    expect(client.requests[3]?.messages).toContainEqual(
+      expect.objectContaining({
+        role: "tool",
+        toolCallId: "call_1",
+        content: '{"city":"杭州","country":"China"}',
+      }),
+    );
+    expect(client.requests[4]?.messages.at(-1)).toMatchObject({
+      role: "tool",
+      toolCallId: "call_2",
+      name: "get_weather",
+      content: '{"city":"杭州","condition":"sunny"}',
+    });
+    expect(client.requests[5]?.messages).toContainEqual(
+      expect.objectContaining({
+        role: "assistant",
+        content: "天气查询结果是晴天。",
+      }),
+    );
+  });
+
+  it("counts ReAct thought and action requests toward maxSteps", async () => {
+    const client = new FakeClient({
+      content: "需要查询天气。",
+      toolCalls: [],
+      stopReason: "end_turn",
+    });
+    const agent = new ReactAgent({ client, maxSteps: 1 });
+
+    await expect(agent.run("杭州天气怎么样？")).rejects.toThrow("max steps");
+    expect(client.requests).toHaveLength(1);
+    expect(client.requests[0]?.tools).toBeUndefined();
   });
 
   it("uses a plan before solving and incorporates tool observations", async () => {
