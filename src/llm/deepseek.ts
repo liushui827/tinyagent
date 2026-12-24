@@ -27,7 +27,25 @@ export interface DeepSeekClientOptions {
   client?: OpenAI;
 }
 
-function toResponsesInput(message: ChatMessage): ResponseInputItem[] {
+function hasReasoningText(item: LLMReasoningItem): boolean {
+  return (item.content ?? []).some(
+    (part) => part.type === "reasoning_text" && part.text.length > 0,
+  );
+}
+
+interface ToResponsesInputOptions {
+  /**
+   * DeepSeek 思考模式 + tools 时，当前轮次的每个 assistant step 必须以
+   * 含明文 reasoning_text 的 reasoning 项开头，否则返回 400。
+   */
+  requireReasoning: boolean;
+  nextPlaceholderId: () => string;
+}
+
+function toResponsesInput(
+  message: ChatMessage,
+  options: ToResponsesInputOptions,
+): ResponseInputItem[] {
   switch (message.role) {
     case "system":
       return [{ role: "system", content: message.content }];
@@ -35,7 +53,21 @@ function toResponsesInput(message: ChatMessage): ResponseInputItem[] {
       return [{ role: "user", content: message.content }];
     case "assistant": {
       const items: ResponseInputItem[] = [];
-      items.push(...(message.reasoningItems ?? []));
+      const reasoningItems = (message.reasoningItems ?? []).filter(hasReasoningText);
+      if (reasoningItems.length > 0) {
+        items.push(...reasoningItems);
+      } else if (options.requireReasoning && message.content) {
+        // 模型偶尔会返回没有 reasoning 项的 turn（例如直接给出最终回答），
+        // 回传时必须补一个非空占位 reasoning_text，避免 DeepSeek 400。
+        // 只有 function_call 没有文本的 step 不需要补。
+        items.push({
+          type: "reasoning",
+          id: options.nextPlaceholderId(),
+          summary: [],
+          content: [{ type: "reasoning_text", text: " " }],
+          status: "completed",
+        });
+      }
       if (message.content) {
         items.push({ role: "assistant", content: message.content });
       }
@@ -103,11 +135,6 @@ export class DeepSeekClient implements LLMClient {
   }
 
   async chat(request: LLMRequest): Promise<LLMResponse> {
-    const input: ResponseInputItem[] = [];
-    for (const message of request.messages) {
-      input.push(...toResponsesInput(message));
-    }
-
     const tools: Tool[] | undefined =
       request.tools && request.tools.length > 0
         ? request.tools.map((tool) => ({
@@ -118,6 +145,25 @@ export class DeepSeekClient implements LLMClient {
             strict: null,
           }))
         : undefined;
+
+    let lastUserIndex = -1;
+    for (let index = request.messages.length - 1; index >= 0; index--) {
+      if (request.messages[index]?.role === "user") {
+        lastUserIndex = index;
+        break;
+      }
+    }
+    let placeholderCount = 0;
+    const input: ResponseInputItem[] = [];
+    request.messages.forEach((message, index) => {
+      input.push(
+        ...toResponsesInput(message, {
+          requireReasoning:
+            Boolean(tools) && (lastUserIndex === -1 || index > lastUserIndex),
+          nextPlaceholderId: () => `reasoning_placeholder_${++placeholderCount}`,
+        }),
+      );
+    });
 
     const response = await this.client.responses.create({
       model: this.model,

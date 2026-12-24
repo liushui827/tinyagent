@@ -69,7 +69,6 @@ console.log(await agent.run("杭州天气怎么样？"));
 src/
   index.ts          # public exports
   cli.ts            # example CLI entry
-  agent.ts          # backward-compatible Agent export
   agents/
     index.ts        # agent registry and factory
     basic.ts        # basic tool-calling agent

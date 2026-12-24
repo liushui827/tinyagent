@@ -120,6 +120,88 @@ describe("DeepSeekClient", () => {
     ]);
   });
 
+  it("replays a placeholder reasoning_text for current-turn assistant steps without reasoning", async () => {
+    const captured: Record<string, unknown>[] = [];
+    const fakeClient = {
+      responses: {
+        create: async (params: Record<string, unknown>) => {
+          captured.push(params);
+          return {
+            status: "completed",
+            output: [
+              {
+                type: "message",
+                id: "msg_1",
+                role: "assistant",
+                status: "completed",
+                content: [{ type: "output_text", text: "上海现在也是晴天。" }],
+              },
+            ],
+            output_text: "上海现在也是晴天。",
+          };
+        },
+      },
+    };
+    const client = new DeepSeekClient({
+      client: fakeClient as unknown as OpenAI,
+      model: "deepseek-flash",
+    });
+
+    await client.chat({
+      tools: [{ name: "get_weather", description: "weather", parameters: { type: "object" } }],
+      messages: [
+        { role: "user", content: "杭州天气怎么样？" },
+        { role: "assistant", content: "杭州是晴天。" },
+        { role: "user", content: "那上海呢？" },
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: [{ id: "call_1", name: "get_weather", arguments: '{"city":"上海"}' }],
+          reasoningItems: [
+            {
+              type: "reasoning",
+              id: "rs_1",
+              summary: [],
+              content: [{ type: "reasoning_text", text: "先查询上海的天气。" }],
+              status: "completed",
+            },
+          ],
+        },
+        { role: "tool", toolCallId: "call_1", name: "get_weather", content: "晴" },
+        { role: "assistant", content: "上海现在也是晴天。" },
+      ],
+    });
+
+    expect(captured[0]?.input).toEqual([
+      { role: "user", content: "杭州天气怎么样？" },
+      // 上一轮（非当前轮）不需要补占位 reasoning
+      { role: "assistant", content: "杭州是晴天。" },
+      { role: "user", content: "那上海呢？" },
+      {
+        type: "reasoning",
+        id: "rs_1",
+        summary: [],
+        content: [{ type: "reasoning_text", text: "先查询上海的天气。" }],
+        status: "completed",
+      },
+      {
+        type: "function_call",
+        call_id: "call_1",
+        name: "get_weather",
+        arguments: '{"city":"上海"}',
+      },
+      { type: "function_call_output", call_id: "call_1", output: "晴" },
+      {
+        type: "reasoning",
+        id: "reasoning_placeholder_1",
+        summary: [],
+        content: [{ type: "reasoning_text", text: " " }],
+        status: "completed",
+      },
+      { role: "assistant", content: "上海现在也是晴天。" },
+    ]);
+  });
+
   it("throws a helpful error when no API key is configured", () => {
     const previous = process.env.DEEPSEEK_API_KEY;
     delete process.env.DEEPSEEK_API_KEY;

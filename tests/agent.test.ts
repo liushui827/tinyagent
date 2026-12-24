@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { Agent } from "../src/agent.js";
 import {
+  Agent,
   type AgentEvent,
   PlanAndSolveAgent,
   ReflectionAgent,
