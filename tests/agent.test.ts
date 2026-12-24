@@ -44,6 +44,15 @@ describe("Agent", () => {
         toolCalls: [
           { id: "call_1", name: "get_weather", arguments: '{"city":"杭州"}' },
         ],
+        reasoningItems: [
+          {
+            type: "reasoning",
+            id: "rs_tool",
+            summary: [],
+            content: [{ type: "reasoning_text", text: "先获取实时天气。" }],
+            status: "completed",
+          },
+        ],
         stopReason: "tool_use",
       },
       { content: "杭州今天是晴天。", toolCalls: [], stopReason: "end_turn" },
@@ -62,6 +71,17 @@ describe("Agent", () => {
 
     expect(answer).toBe("杭州今天是晴天。");
     expect(client.requests).toHaveLength(2);
+    expect(client.requests[1]?.messages).toContainEqual(
+      expect.objectContaining({
+        role: "assistant",
+        reasoningItems: [
+          expect.objectContaining({
+            id: "rs_tool",
+            content: [{ type: "reasoning_text", text: "先获取实时天气。" }],
+          }),
+        ],
+      }),
+    );
     expect(client.requests[0]?.system).toBe("You are helpful");
     expect(client.requests[0]?.tools).toEqual([
       {

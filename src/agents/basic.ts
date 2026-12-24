@@ -160,6 +160,9 @@ export class Agent {
         ...(message.role === "assistant" && message.toolCalls
           ? { toolCalls: [...message.toolCalls] }
           : {}),
+        ...(message.role === "assistant" && message.reasoningItems
+          ? { reasoningItems: structuredClone(message.reasoningItems) }
+          : {}),
       })),
       tools: this.specs,
       maxTokens: this.maxTokens,
@@ -200,6 +203,9 @@ export class Agent {
       role: "assistant",
       content: response.content,
       ...(response.toolCalls.length > 0 ? { toolCalls: response.toolCalls } : {}),
+      ...(response.reasoningItems
+        ? { reasoningItems: structuredClone(response.reasoningItems) }
+        : {}),
     });
     this.onEvent?.({
       type: "assistant",
